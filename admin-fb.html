@@ -1,0 +1,52 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>إدارة AMINOVA — Firebase</title>
+<style>
+:root{--g:#1e9a00;--l:rgba(30,154,0,.3)}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f8f2;color:#152013;font-family:Cairo,system-ui,Arial,sans-serif;line-height:1.6}
+.w{width:min(860px,94%);margin:20px auto 60px}.c{background:#fff;border:1px solid var(--l);border-radius:16px;padding:14px;margin-bottom:12px}
+input,select,textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid #c6d4c3;font:inherit;margin:4px 0}
+button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--g);background:#fff;padding:7px 16px;font-weight:800;margin:3px}
+.p{background:var(--g);color:#fff}.x{border-color:#d33;color:#c62828}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.on{background:var(--g);color:#fff}
+small{color:#566554}code{background:#eef5ea;padding:2px 8px;border-radius:8px;direction:ltr;display:inline-block}
+</style></head><body><div class="w">
+<div class="c" id="lg" hidden><h2>🔒 دخول المدير</h2><input id="em" type="email" placeholder="البريد" autocomplete="username"><input id="pw" type="password" placeholder="كلمة السر" autocomplete="current-password"><p id="er" style="color:#c62828"></p><button class="p" id="go">دخول</button></div>
+<div id="ap" hidden><div class="tabs" id="tb"></div><div id="bd"></div><p><button id="so">تسجيل الخروج</button></p></div>
+<p id="ms"></p></div>
+<script type="module">
+import cfg from "./firebase-config.js";
+const $=s=>document.querySelector(s);
+if(!cfg.apiKey){$("#ms").textContent="املأ firebase-config.js أولاً."}else{
+const V="https://www.gstatic.com/firebasejs/11.0.2/";
+const [{initializeApp},{getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut},F,{getFunctions,httpsCallable}]=await Promise.all([import(V+"firebase-app.js"),import(V+"firebase-auth.js"),import(V+"firebase-firestore.js"),import(V+"firebase-functions.js")]);
+const {getFirestore,collection,getDocs,getDoc,doc,updateDoc,deleteDoc,query,orderBy,limit,serverTimestamp}=F;
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),fn=getFunctions(app,cfg.functionsRegion||"europe-west1"),call=n=>d=>httpsCallable(fn,n)(d).then(r=>r.data);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==="on")for(const v in a.on)e.addEventListener(v,a.on[v]);else if(k==="cls")e.className=a[k];else e[k]=a[k]}e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
+const fd=t=>t&&t.toDate?t.toDate().toLocaleString("ar"):"";
+const sel=(opts,val,on)=>h("select",{on:{change:e=>on(e.target.value)}},opts.map(([v,t])=>h("option",{value:v,selected:v===val},t)));
+const ST=[["queued","في الانتظار"],["progress","قيد التنفيذ"],["review","قيد المراجعة"],["done","مكتمل"]];
+const tabs={
+async requests(){const s=await getDocs(query(collection(db,"projectRequests"),orderBy("createdAt","desc"),limit(100)));const box=h("div");
+s.docs.forEach(d=>{const r=d.data();box.append(h("div",{cls:"c"},h("b",{},r.name)," ",h("small",{},fd(r.createdAt)),h("br"),r.phone?h("a",{href:"https://wa.me/"+r.phone.replace(/\D/g,""),target:"_blank",rel:"noopener"},r.phone):"-",h("br"),h("b",{},r.service),h("p",{},r.details),
+sel([["new","جديد"],["contacted","تم التواصل"],["won","تم الاتفاق"],["lost","ملغى"]],r.status,v=>updateDoc(d.ref,{status:v})),
+h("button",{cls:"p",on:{click:async()=>{const o=await call("adminCreateProject")({title:r.service,requestId:d.id});prompt("رقم التتبع — أعطه للزبون:",o.trackingCode);show("projects")}}},"تحويل إلى مشروع"),
+h("button",{cls:"x",on:{click:async()=>{if(confirm("حذف؟")){await deleteDoc(d.ref);show("requests")}}}},"حذف")))});
+return s.empty?h("p",{},"لا طلبات بعد."):box},
+async projects(){const s=await getDocs(query(collection(db,"projects"),orderBy("createdAt","desc"),limit(100)));const box=h("div",{},h("button",{cls:"p",on:{click:async()=>{const t=prompt("عنوان المشروع (يراه الزبون):");if(t){const o=await call("adminCreateProject")({title:t});prompt("رقم التتبع:",o.trackingCode);show("projects")}}}},"+ مشروع جديد"));
+s.docs.forEach(d=>{const p=d.data(),f={title:p.title||"",status:p.status||"queued",progress:p.progress??"",note:p.note||""};
+const ti=h("input",{value:f.title,oninput:e=>f.title=e.target.value}),pr=h("input",{type:"number",min:0,max:100,value:f.progress,placeholder:"% (فارغ=تلقائي)",oninput:e=>f.progress=e.target.value}),no=h("textarea",{value:f.note,placeholder:"ملاحظة للزبون",oninput:e=>f.note=e.target.value});
+box.append(h("div",{cls:"c"},h("small",{},"رقم التتبع: "),h("code",{},p.trackingCode||""),ti,sel(ST,f.status,v=>f.status=v),pr,no,
+h("button",{cls:"p",on:{click:async()=>{await updateDoc(d.ref,{title:f.title.trim(),status:f.status,progress:f.progress===""?null:Math.max(0,Math.min(100,+f.progress)),note:f.note,updatedAt:serverTimestamp()});alert("تم الحفظ")}}},"حفظ"),
+h("button",{on:{click:async()=>{if(confirm("سيبطل الرقم القديم.")){const o=await call("adminNewTrackingCode")({id:d.id});prompt("الرقم الجديد:",o.trackingCode);show("projects")}}}},"رقم جديد"),
+h("button",{cls:"x",on:{click:async()=>{if(confirm("حذف؟")){await deleteDoc(d.ref);show("projects")}}}},"حذف")))});return box},
+async reviews(){const s=await getDocs(query(collection(db,"reviews"),orderBy("createdAt","desc"),limit(100)));const box=h("div");
+s.docs.forEach(d=>{const r=d.data();box.append(h("div",{cls:"c"},h("b",{},r.name)," ","★".repeat(r.rating)," ",h("small",{},r.status==="approved"?"معتمد":"بانتظار الاعتماد"),h("p",{},r.message),
+h("button",{cls:"p",on:{click:async()=>{await updateDoc(d.ref,{status:r.status==="approved"?"pending":"approved"});show("reviews")}}},r.status==="approved"?"إخفاء":"اعتماد"),
+h("button",{cls:"x",on:{click:async()=>{if(confirm("حذف؟")){await deleteDoc(d.ref);show("reviews")}}}},"حذف")))});
+return s.empty?h("p",{},"لا آراء بعد."):box}};
+const names={requests:"الطلبات",projects:"المشاريع والتتبع",reviews:"الآراء"};
+async function show(k){[...$("#tb").children].forEach(b=>b.classList.toggle("on",b.dataset.k===k));$("#bd").replaceChildren(h("p",{},"..."));try{$("#bd").replaceChildren(await tabs[k]())}catch(e){$("#bd").replaceChildren(h("p",{},"خطأ: "+e.message))}}
+Object.keys(names).forEach(k=>{const b=h("button",{on:{click:()=>show(k)}},names[k]);b.dataset.k=k;$("#tb").append(b)});
+$("#go").onclick=()=>signInWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value).catch(()=>$("#er").textContent="بيانات الدخول غير صحيحة.");
+$("#so").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,async u=>{$("#lg").hidden=!!u;$("#ap").hidden=true;if(!u)return;const a=await getDoc(doc(db,"admins",u.uid)).catch(()=>null);if(a&&a.exists()){$("#ap").hidden=false;show("requests")}else{$("#ms").textContent="هذا الحساب ليس مديراً (UID: "+u.uid+")";$("#lg").hidden=false}});
+}
+</script></body></html>
